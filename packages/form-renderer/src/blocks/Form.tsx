@@ -5,7 +5,7 @@ import Big from 'big.js'
 import clsx from 'clsx'
 import type { FormProps as RCFormProps } from 'rc-field-form'
 import RCForm, { Field, useForm } from 'rc-field-form'
-import { FC, ReactNode, useEffect, useMemo, useState } from 'react'
+import { FC, ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 
 import {
   getEndingRouteFields,
@@ -32,6 +32,46 @@ interface FormProps extends RCFormProps {
 
 const NextIcon = <IconChevronRight />
 
+// Questions answered by one pick: with alwaysShowNextButton, the pick moves on by itself and the
+// Next button stays for an answer already there. Files and legal terms keep their click.
+const ADVANCE_ON_PICK_KINDS = [
+  FieldKindEnum.YES_NO,
+  FieldKindEnum.MULTIPLE_CHOICE,
+  FieldKindEnum.PICTURE_CHOICE,
+  FieldKindEnum.COUNTRY,
+  FieldKindEnum.RATING,
+  FieldKindEnum.OPINION_SCALE
+]
+const ADVANCE_ON_PICK_DELAY = 500
+const LATE_CLICK_DELAY = 800
+
+// Someone used to "pick, then Next" may click just after the question moved on by itself. For a
+// moment, a click where Next was does nothing, instead of answering the question now shown there.
+function ignoreLateClick(button?: Element | null) {
+  if (!button) {
+    return
+  }
+
+  const { left, right, top, bottom } = button.getBoundingClientRect()
+
+  function handleClick(event: globalThis.MouseEvent) {
+    // A click from the keyboard or a script has no position
+    if (
+      event.detail > 0 &&
+      event.clientX >= left - 8 &&
+      event.clientX <= right + 8 &&
+      event.clientY >= top - 8 &&
+      event.clientY <= bottom + 8
+    ) {
+      event.preventDefault()
+      event.stopPropagation()
+    }
+  }
+
+  document.addEventListener('click', handleClick, true)
+  setTimeout(() => document.removeEventListener('click', handleClick, true), LATE_CLICK_DELAY)
+}
+
 export const Form: FC<FormProps> = ({
   field,
   autoSubmit: rawAutoSubmit = false,
@@ -39,6 +79,7 @@ export const Form: FC<FormProps> = ({
   validateTrigger: trigger,
   hideSubmitIfErrorOccurred = false,
   getValues,
+  onValuesChange,
   children,
   ...restProps
 }) => {
@@ -52,6 +93,13 @@ export const Form: FC<FormProps> = ({
     () => (state.alwaysShowNextButton ? false : rawAutoSubmit),
     [rawAutoSubmit, state.alwaysShowNextButton]
   )
+
+  const advanceOnPick =
+    !!state.alwaysShowNextButton && rawAutoSubmit && ADVANCE_ON_PICK_KINDS.includes(field.kind)
+  const advanceTimer = useRef<ReturnType<typeof setTimeout>>()
+  const actionsRef = useRef<HTMLDivElement>(null)
+  const stateRef = useRef(state)
+  stateRef.current = state
 
   const validateTrigger = trigger ? trigger : autoSubmit ? 'onChange' : 'onSubmit'
   const isLastBlock = useMemo(
@@ -76,7 +124,53 @@ export const Form: FC<FormProps> = ({
     return !field.validations?.required && field.kind !== 'statement' && field.kind !== 'group'
   }, [])
 
+  function cancelAdvance() {
+    clearTimeout(advanceTimer.current)
+    advanceTimer.current = undefined
+  }
+
+  // A pick only moves to another question: it never sends the form, and "Other" waits for its text.
+  function canAdvance(value: any) {
+    const current = stateRef.current
+
+    if (
+      !helper.isValid(value) ||
+      !helper.isNil(value?.other) ||
+      current.isScrollNextDisabled ||
+      current.fields[current.scrollIndex!]?.id !== field.id
+    ) {
+      return false
+    }
+
+    const { fields } = applyLogicToFields(
+      clone([...current.allFields, ...current.thankYouFields].filter(Boolean) as FormField[]),
+      current.logics,
+      current.parameters,
+      { ...current.values, [field.id]: value }
+    )
+    const index = fields.findIndex(f => f.id === field.id)
+
+    return index > -1 && index < fields.length - 1
+  }
+
+  function scheduleAdvance(formValue: any) {
+    const value = getValues ? getValues(formValue) : formValue
+
+    cancelAdvance()
+
+    if (canAdvance(value)) {
+      advanceTimer.current = setTimeout(() => {
+        if (canAdvance(value)) {
+          ignoreLateClick(actionsRef.current?.querySelector('button'))
+          form.submit()
+        }
+      }, ADVANCE_ON_PICK_DELAY)
+    }
+  }
+
   async function handleFinish(formValue: any) {
+    cancelAdvance()
+
     const value = getValues ? getValues(formValue) : formValue
     const values = { ...state.values, [field.id]: value }
     // Dispatch updates the store on the next render. Resolve the route from this
@@ -230,7 +324,13 @@ export const Form: FC<FormProps> = ({
   }
 
   function handleValuesChange(changes: any, values: any) {
-    restProps.onValuesChange?.(changes, values)
+    onValuesChange?.(changes, values)
+
+    if (advanceOnPick) {
+      scheduleAdvance(values)
+    } else if (onValuesChange) {
+      return
+    }
 
     if (autoSubmit) {
       if (isLastBlock) {
@@ -271,6 +371,7 @@ export const Form: FC<FormProps> = ({
   }
 
   function handleSkip() {
+    cancelAdvance()
     dispatch({ type: 'scrollNext' })
   }
 
@@ -281,6 +382,8 @@ export const Form: FC<FormProps> = ({
 
     form.submit()
   })
+
+  useEffect(() => cancelAdvance, [])
 
   useEffect(() => {
     if (field.id === state.errorFieldId) {
@@ -315,7 +418,7 @@ export const Form: FC<FormProps> = ({
           </Field>
         </>
       ) : (
-        <div className="mt-8 flex items-center gap-2">
+        <div ref={actionsRef} className="mt-8 flex items-center gap-2">
           {submitVisible && (
             <Field shouldUpdate={true}>
               {state.alwaysShowNextButton ? (
