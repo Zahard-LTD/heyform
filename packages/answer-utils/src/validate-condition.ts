@@ -41,6 +41,12 @@ export function validateCondition(
     case FieldKindEnum.URL:
       return validateText(field, condition, values)
 
+    // Its answer is the country's two-letter code
+    case FieldKindEnum.COUNTRY:
+      return [ComparisonEnum.IS_EMPTY, ComparisonEnum.IS_NOT_EMPTY].includes(condition.comparison)
+        ? validateDefault(field, condition, values)
+        : validateText(field, condition, values)
+
     case FieldKindEnum.MULTIPLE_CHOICE:
     case FieldKindEnum.PICTURE_CHOICE:
       return validateChoice(field, condition, values)

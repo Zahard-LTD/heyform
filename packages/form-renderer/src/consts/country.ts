@@ -28,6 +28,13 @@ export const COUNTRIES = [
     example: '551234567'
   },
   {
+    value: 'AS',
+    label: 'American Samoa',
+    callingCode: '1',
+    slug: 'american-samoa',
+    example: '(684) 733-1234'
+  },
+  {
     value: 'AD',
     label: 'Andorra',
     callingCode: '376',
@@ -294,6 +301,20 @@ export const COUNTRIES = [
     example: '131 2345 6789'
   },
   {
+    value: 'CX',
+    label: 'Christmas Island',
+    callingCode: '61',
+    slug: 'christmas-island',
+    example: '412345678'
+  },
+  {
+    value: 'CC',
+    label: 'Cocos (Keeling) Islands',
+    callingCode: '61',
+    slug: 'cocos-keeling-islands',
+    example: '412345678'
+  },
+  {
     value: 'CO',
     label: 'Colombia',
     callingCode: '57',
@@ -320,6 +341,13 @@ export const COUNTRIES = [
     callingCode: '243',
     slug: 'congo-kinshasa',
     example: '991234567'
+  },
+  {
+    value: 'CK',
+    label: 'Cook Islands',
+    callingCode: '682',
+    slug: 'cook-islands',
+    example: '71234'
   },
   {
     value: 'CR',
@@ -483,6 +511,13 @@ export const COUNTRIES = [
     example: '612345678'
   },
   {
+    value: 'GF',
+    label: 'French Guiana',
+    callingCode: '594',
+    slug: 'french-guiana',
+    example: '694201234'
+  },
+  {
     value: 'PF',
     label: 'French Polynesia',
     callingCode: '689',
@@ -539,11 +574,32 @@ export const COUNTRIES = [
     example: '691 234 5678'
   },
   {
+    value: 'GL',
+    label: 'Greenland',
+    callingCode: '299',
+    slug: 'greenland',
+    example: '221234'
+  },
+  {
     value: 'GD',
     label: 'Grenada',
     callingCode: '1',
     slug: 'grenada',
     example: '(473) 403-1234'
+  },
+  {
+    value: 'GP',
+    label: 'Guadeloupe',
+    callingCode: '590',
+    slug: 'guadeloupe',
+    example: '690001234'
+  },
+  {
+    value: 'GU',
+    label: 'Guam',
+    callingCode: '1',
+    slug: 'guam',
+    example: '(671) 300-1234'
   },
   {
     value: 'GT',
@@ -714,6 +770,13 @@ export const COUNTRIES = [
     example: '712123456'
   },
   {
+    value: 'KI',
+    label: 'Kiribati',
+    callingCode: '686',
+    slug: 'kiribati',
+    example: '72001234'
+  },
+  {
     value: 'KW',
     label: 'Kuwait',
     callingCode: '965',
@@ -847,6 +910,20 @@ export const COUNTRIES = [
     example: '9696 1234'
   },
   {
+    value: 'MH',
+    label: 'Marshall Islands',
+    callingCode: '692',
+    slug: 'marshall-islands',
+    example: '2351234'
+  },
+  {
+    value: 'MQ',
+    label: 'Martinique',
+    callingCode: '596',
+    slug: 'martinique',
+    example: '696201234'
+  },
+  {
     value: 'MR',
     label: 'Mauritania',
     callingCode: '222',
@@ -859,6 +936,13 @@ export const COUNTRIES = [
     callingCode: '230',
     slug: 'mauritius',
     example: '5251 2345'
+  },
+  {
+    value: 'YT',
+    label: 'Mayotte',
+    callingCode: '262',
+    slug: 'mayotte',
+    example: '639012345'
   },
   {
     value: 'MX',
@@ -938,6 +1022,13 @@ export const COUNTRIES = [
     example: '811234567'
   },
   {
+    value: 'NR',
+    label: 'Nauru',
+    callingCode: '674',
+    slug: 'nauru',
+    example: '5551234'
+  },
+  {
     value: 'NP',
     label: 'Nepal',
     callingCode: '977',
@@ -950,6 +1041,13 @@ export const COUNTRIES = [
     callingCode: '31',
     slug: 'netherlands',
     example: '612345678'
+  },
+  {
+    value: 'NC',
+    label: 'New Caledonia',
+    callingCode: '687',
+    slug: 'new-caledonia',
+    example: '751234'
   },
   {
     value: 'NZ',
@@ -980,11 +1078,32 @@ export const COUNTRIES = [
     example: '8021234567'
   },
   {
+    value: 'NU',
+    label: 'Niue',
+    callingCode: '683',
+    slug: 'niue',
+    example: '8884012'
+  },
+  {
+    value: 'NF',
+    label: 'Norfolk Island',
+    callingCode: '672',
+    slug: 'norfolk-island',
+    example: '381234'
+  },
+  {
     value: 'KP',
     label: 'North Korea',
     callingCode: '850',
     slug: 'north-korea',
     example: '1921234567'
+  },
+  {
+    value: 'MP',
+    label: 'Northern Mariana Islands',
+    callingCode: '1',
+    slug: 'northern-mariana-islands',
+    example: '(670) 234-5678'
   },
   {
     value: 'NO',
@@ -1253,6 +1372,13 @@ export const COUNTRIES = [
     example: '(758) 284-5678'
   },
   {
+    value: 'PM',
+    label: 'St. Pierre & Miquelon',
+    callingCode: '508',
+    slug: 'st-pierre-miquelon',
+    example: '551234'
+  },
+  {
     value: 'VC',
     label: 'St. Vincent & Grenadines',
     callingCode: '1',
@@ -1272,6 +1398,13 @@ export const COUNTRIES = [
     callingCode: '597',
     slug: 'suriname',
     example: '741-2345'
+  },
+  {
+    value: 'SJ',
+    label: 'Svalbard & Jan Mayen',
+    callingCode: '47',
+    slug: 'svalbard-jan-mayen',
+    example: '41234567'
   },
   {
     value: 'SZ',
@@ -1344,6 +1477,13 @@ export const COUNTRIES = [
     example: '90 11 23 45'
   },
   {
+    value: 'TK',
+    label: 'Tokelau',
+    callingCode: '690',
+    slug: 'tokelau',
+    example: '7290'
+  },
+  {
     value: 'TO',
     label: 'Tonga',
     callingCode: '676',
@@ -1384,6 +1524,20 @@ export const COUNTRIES = [
     callingCode: '1',
     slug: 'turks-and-caicos-islands',
     example: '(649) 231-1234'
+  },
+  {
+    value: 'TV',
+    label: 'Tuvalu',
+    callingCode: '688',
+    slug: 'tuvalu',
+    example: '901234'
+  },
+  {
+    value: 'VI',
+    label: 'U.S. Virgin Islands',
+    callingCode: '1',
+    slug: 'u-s-virgin-islands',
+    example: '(340) 642-1234'
   },
   {
     value: 'UG',
@@ -1442,6 +1596,13 @@ export const COUNTRIES = [
     example: '591 2345'
   },
   {
+    value: 'VA',
+    label: 'Vatican City',
+    callingCode: '39',
+    slug: 'vatican-city',
+    example: '3123456789'
+  },
+  {
     value: 'VE',
     label: 'Venezuela',
     callingCode: '58',
@@ -1454,6 +1615,20 @@ export const COUNTRIES = [
     callingCode: '84',
     slug: 'vietnam',
     example: '91 234 56 78'
+  },
+  {
+    value: 'WF',
+    label: 'Wallis & Futuna',
+    callingCode: '681',
+    slug: 'wallis-futuna',
+    example: '821234'
+  },
+  {
+    value: 'EH',
+    label: 'Western Sahara',
+    callingCode: '212',
+    slug: 'western-sahara',
+    example: '650123456'
   },
   {
     value: 'YE',

@@ -1,0 +1,222 @@
+# syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
+#
+# AnchorLess hardened rebuild of HeyForm (https://github.com/heyform/heyform).
+# Build context = the release tag checkout with only the overrides changed
+# (package.json "pnpm.overrides", mirrored in pnpm-workspace.yaml "overrides")
+# and pnpm-lock.yaml re-resolved for them (target "lockfile"), and our patch
+# (since 3.0.8-r2).
+#
+# Differences with upstream's Dockerfile (v3.0.8):
+#   - base image pinned by digest (current node:22 alpine), Dockerfile frontend pinned;
+#   - extra target "lockfile" that re-resolves pnpm-lock.yaml for the overrides
+#     (metadata only, no package script runs);
+#   - prod dependencies installed in a clean stage: upstream installed them on top
+#     of `pnpm fetch`, which leaves every package of the lockfile (vite, vitest,
+#     esbuild, ...) in node_modules/.pnpm of the runtime image; the root project's
+#     tooling (prettier, oxlint, lint-staged, ...) is then pruned;
+#   - runtime: npm, npx, corepack and yarn removed; runs as `node` (uid 1000);
+#     node is the process started by the entrypoint (no `sh -c` wrapper);
+#     only static/upload is owned by uid 1000; healthcheck on /health/ready.
+# Run it with an init (`--init` / compose `init: true`): HeyForm installs no
+# SIGTERM handler, so without one `docker stop` waits the full timeout.
+
+ARG NODE_IMAGE=node:22.24.0-alpine3.25@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
+
+FROM ${NODE_IMAGE} AS toolchain
+
+ARG APP_PATH=/app
+WORKDIR $APP_PATH
+
+# Same package manager and native toolchain as upstream. Only in build stages.
+RUN npm install -g pnpm@9.15.9
+RUN apk add --no-cache python3 make g++
+
+# ---------------------------------------------------------------------------
+# lockfile: re-resolve pnpm-lock.yaml after a change of the overrides.
+#   docker build -f Dockerfile.anchorless --target lockfile --output type=local,dest=out <ctx>
+# --lockfile-only reads registry metadata only: nothing is downloaded or run.
+# Resolved with pnpm 11, which reads the overrides from pnpm-workspace.yaml (keep
+# them identical to package.json's pnpm.overrides, read by pnpm 9 below) and
+# leaves upstream's v3.0.8 lockfile byte-identical: only overridden packages
+# move. pnpm 9 re-resolution would also move unrelated peers (e.g. the
+# webapp's graphql 15 -> 16); pnpm 10 refuses this repo's settings.
+FROM ${NODE_IMAGE} AS lock-resolve
+
+ARG APP_PATH=/app
+ARG PNPM_LOCK_VERSION=11.29.1
+WORKDIR $APP_PATH
+RUN npm install -g pnpm@${PNPM_LOCK_VERSION}
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml $APP_PATH/
+COPY packages/server/package.json $APP_PATH/packages/server/package.json
+COPY packages/webapp/package.json $APP_PATH/packages/webapp/package.json
+COPY packages/form-renderer/package.json $APP_PATH/packages/form-renderer/package.json
+COPY packages/utils/package.json $APP_PATH/packages/utils/package.json
+COPY packages/shared-types-enums/package.json $APP_PATH/packages/shared-types-enums/package.json
+COPY packages/answer-utils/package.json $APP_PATH/packages/answer-utils/package.json
+RUN pnpm install --lockfile-only --ignore-scripts
+
+FROM scratch AS lockfile
+COPY --from=lock-resolve /app/pnpm-lock.yaml /pnpm-lock.yaml
+
+# ---------------------------------------------------------------------------
+# Build: identical to upstream (webapp with Vite, server with Nest + SWC).
+FROM toolchain AS fetched
+
+ARG APP_PATH=/app
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml $APP_PATH/
+RUN --mount=type=cache,id=anchorless-heyform-pnpm-store,target=/pnpm/store \
+    pnpm fetch --frozen-lockfile --store-dir=/pnpm/store
+
+FROM fetched AS build
+
+ARG APP_PATH=/app
+
+COPY packages/server/package.json $APP_PATH/packages/server/package.json
+COPY packages/webapp/package.json $APP_PATH/packages/webapp/package.json
+COPY packages/form-renderer/package.json $APP_PATH/packages/form-renderer/package.json
+COPY packages/utils/package.json $APP_PATH/packages/utils/package.json
+COPY packages/shared-types-enums/package.json $APP_PATH/packages/shared-types-enums/package.json
+COPY packages/answer-utils/package.json $APP_PATH/packages/answer-utils/package.json
+COPY scripts/build-shared.js $APP_PATH/scripts/build-shared.js
+RUN --mount=type=cache,id=anchorless-heyform-pnpm-store,target=/pnpm/store \
+    HEYFORM_SKIP_SHARED_BUILD=1 pnpm install --offline --frozen-lockfile --store-dir=/pnpm/store
+
+COPY packages/server $APP_PATH/packages/server
+COPY packages/webapp $APP_PATH/packages/webapp
+COPY packages/form-renderer $APP_PATH/packages/form-renderer
+COPY packages/utils $APP_PATH/packages/utils
+COPY packages/shared-types-enums $APP_PATH/packages/shared-types-enums
+COPY packages/answer-utils $APP_PATH/packages/answer-utils
+COPY packages/server/view/index.html $APP_PATH/packages/webapp/index.html
+
+RUN mkdir -p $APP_PATH/packages/server/static/upload
+RUN pnpm build:shared
+RUN pnpm --filter ./packages/server build
+RUN pnpm --filter ./packages/webapp build
+RUN mkdir -p $APP_PATH/packages/server/static && \
+    cp -R $APP_PATH/packages/webapp/dist/static/. $APP_PATH/packages/server/static/ && \
+    cp $APP_PATH/packages/webapp/dist/index.html $APP_PATH/packages/server/view/index.html
+
+# ---------------------------------------------------------------------------
+# Production dependencies of the server and its workspace packages, installed
+# in a stage that never saw `pnpm fetch`: node_modules/.pnpm then holds only
+# the server's production closure (upstream: the whole lockfile).
+FROM toolchain AS prod-deps
+
+ARG APP_PATH=/app
+ENV NODE_ENV=production
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml $APP_PATH/
+COPY packages/server/package.json $APP_PATH/packages/server/package.json
+COPY packages/utils/package.json $APP_PATH/packages/utils/package.json
+COPY packages/shared-types-enums/package.json $APP_PATH/packages/shared-types-enums/package.json
+COPY packages/answer-utils/package.json $APP_PATH/packages/answer-utils/package.json
+COPY scripts/build-shared.js $APP_PATH/scripts/build-shared.js
+RUN --mount=type=cache,id=anchorless-heyform-pnpm-store,target=/pnpm/store \
+    pnpm install --prod --frozen-lockfile --filter server... --store-dir=/pnpm/store
+
+# pnpm also installs the root project's "dependencies", which are repo tooling
+# (prettier, oxlint, lint-staged, npm-run-all, simple-git-hooks: cross-spawn 6,
+# shell-quote, ...). Keep only the node_modules/.pnpm entries reachable through
+# symlinks from the four packages the server runs, i.e. what Node can resolve
+# from them; the lockfile's graph is otherwise left exactly as installed.
+RUN node <<'EOF'
+const fs = require('fs')
+const path = require('path')
+const store = '/app/node_modules/.pnpm'
+const todo = ['server', 'utils', 'answer-utils', 'shared-types-enums']
+  .map(p => `/app/packages/${p}/node_modules`)
+const keep = new Set()
+while (todo.length) {
+  const dir = todo.pop()
+  let entries = []
+  try { entries = fs.readdirSync(dir, { withFileTypes: true }) } catch {}
+  for (const e of entries) {
+    if (e.name.startsWith('.')) continue
+    const p = path.join(dir, e.name)
+    if (e.name.startsWith('@') && e.isDirectory()) { todo.push(p); continue }
+    let real
+    try { real = fs.realpathSync(p) } catch { continue }
+    const rel = path.relative(store, real)
+    if (rel.startsWith('..')) continue // a workspace package: already a root
+    const top = rel.split(path.sep)[0]
+    if (!keep.has(top)) { keep.add(top); todo.push(path.join(store, top, 'node_modules')) }
+  }
+}
+let removed = 0
+for (const d of fs.readdirSync(store)) {
+  if (d === 'node_modules' || d === 'lock.yaml' || keep.has(d)) continue
+  fs.rmSync(path.join(store, d), { recursive: true, force: true })
+  removed++
+}
+// Root bins point at root tooling only; then drop links left dangling.
+fs.rmSync('/app/node_modules/.bin', { recursive: true, force: true })
+const sweep = dir => {
+  let entries = []
+  try { entries = fs.readdirSync(dir, { withFileTypes: true }) } catch {}
+  for (const e of entries) {
+    const p = path.join(dir, e.name)
+    if (e.isSymbolicLink()) { if (!fs.existsSync(p)) fs.unlinkSync(p) }
+    else if (e.isDirectory() && e.name.startsWith('@')) { sweep(p); if (!fs.readdirSync(p).length) fs.rmdirSync(p) }
+  }
+}
+sweep('/app/node_modules')
+sweep(path.join(store, 'node_modules'))
+console.log(`prod closure: kept ${keep.size} packages, removed ${removed}`)
+EOF
+
+# ---------------------------------------------------------------------------
+FROM ${NODE_IMAGE} AS runner
+
+ARG APP_PATH=/app
+ARG HEYFORM_VERSION=v3.0.8
+ARG HEYFORM_REVISION=3a09d17f079c72f22677976ba0d46d3ebff778f6
+ENV NODE_ENV=production
+LABEL org.opencontainers.image.title="heyform (AnchorLess rebuild)" \
+      org.opencontainers.image.source="https://github.com/heyform/heyform" \
+      org.opencontainers.image.version="${HEYFORM_VERSION}" \
+      org.opencontainers.image.revision="${HEYFORM_REVISION}" \
+      org.opencontainers.image.licenses="AGPL-3.0"
+
+# The server never calls a package manager. npm (and its bundled tar, cross-spawn,
+# pacote, sigstore, ...), npx, corepack and yarn only add CVEs to the runtime.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+      /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+      /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-v*
+
+WORKDIR $APP_PATH
+
+# Same files and places as upstream's runner stage.
+COPY --from=prod-deps $APP_PATH/node_modules $APP_PATH/node_modules
+COPY --from=prod-deps $APP_PATH/packages/server/package.json $APP_PATH/packages/server/package.json
+COPY --from=prod-deps $APP_PATH/packages/server/node_modules $APP_PATH/packages/server/node_modules
+COPY --from=prod-deps $APP_PATH/packages/utils/node_modules $APP_PATH/packages/utils/node_modules
+COPY --from=prod-deps $APP_PATH/packages/answer-utils/node_modules $APP_PATH/packages/answer-utils/node_modules
+COPY --from=build $APP_PATH/packages/utils/package.json $APP_PATH/packages/utils/package.json
+COPY --from=build $APP_PATH/packages/utils/dist $APP_PATH/packages/utils/dist
+COPY --from=build $APP_PATH/packages/shared-types-enums/package.json $APP_PATH/packages/shared-types-enums/package.json
+COPY --from=build $APP_PATH/packages/shared-types-enums/dist $APP_PATH/packages/shared-types-enums/dist
+COPY --from=build $APP_PATH/packages/answer-utils/package.json $APP_PATH/packages/answer-utils/package.json
+COPY --from=build $APP_PATH/packages/answer-utils/dist $APP_PATH/packages/answer-utils/dist
+
+COPY --from=build $APP_PATH/packages/server/dist $APP_PATH/packages/server/dist
+COPY --from=build $APP_PATH/packages/server/resources $APP_PATH/packages/server/resources
+COPY --from=build $APP_PATH/packages/server/static $APP_PATH/packages/server/static
+COPY --from=build $APP_PATH/packages/server/view $APP_PATH/packages/server/view
+COPY --from=build $APP_PATH/packages/server/src $APP_PATH/packages/server/src
+COPY --from=build $APP_PATH/packages/server/tsconfig.json $APP_PATH/packages/server/tsconfig.json
+
+# Everything stays root-owned and read-only for the app, except the upload
+# directory (the only path the server writes to; mount a volume on it).
+RUN chown 1000:1000 $APP_PATH/packages/server/static/upload && \
+    chmod 0755 $APP_PATH/packages/server/static/upload
+
+WORKDIR $APP_PATH/packages/server
+RUN test -f ./dist/main.js
+
+USER node
+EXPOSE 9157
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+    CMD ["wget", "-qO-", "http://127.0.0.1:9157/health/ready"]
+CMD ["node", "--enable-source-maps", "./dist/main.js"]

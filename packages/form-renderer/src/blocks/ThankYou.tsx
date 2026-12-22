@@ -2,7 +2,7 @@ import clsx from 'clsx'
 import type { FC } from 'react'
 import { useEffect } from 'react'
 
-import { isURL, useTranslation } from '../utils'
+import { fillRedirectUrl, followRedirect, useTranslation } from '../utils'
 
 import { useStore } from '../store'
 import { WelcomeBranding } from '../views/Branding'
@@ -14,19 +14,22 @@ export const ThankYou: FC<BlockProps> = ({ field, className, children, ...restPr
   const { t } = useTranslation()
 
   useEffect(() => {
-    let redirectUrl = field.properties?.redirectUrl
-
-    if (state.customUrlRedirects && field.properties?.redirectOnCompletion && redirectUrl) {
-      const delay = (field.properties?.redirectDelay || 0) * 1_000
-
-      if (!isURL(redirectUrl)) {
-        redirectUrl = 'https://' + redirectUrl
-      }
-
-      setTimeout(() => {
-        window.location.href = redirectUrl as string
-      }, delay)
+    if (!state.customUrlRedirects || !field.properties?.redirectOnCompletion) {
+      return
     }
+
+    const url = fillRedirectUrl(field.properties.redirectUrl, state.values, state.query)
+
+    if (!url) {
+      return
+    }
+
+    const timeoutId = window.setTimeout(
+      () => followRedirect(url),
+      (field.properties.redirectDelay || 0) * 1_000
+    )
+
+    return () => window.clearTimeout(timeoutId)
   }, [])
 
   return (

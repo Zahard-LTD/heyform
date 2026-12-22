@@ -536,3 +536,21 @@ test('an unanswered date is never treated as today', () => {
   expect(check(ComparisonEnum.IS, '2999-01-01')).toBe(false)
   expect(check(ComparisonEnum.IS_NOT, '2999-01-01')).toBe(true)
 })
+
+test('validate country condition on the two-letter code, and still on empty', () => {
+  const field: FormField = {
+    id: 'id_country',
+    title: 'Country',
+    kind: FieldKindEnum.COUNTRY
+  }
+  const check = (comparison: ComparisonEnum, expected: any, value?: string) =>
+    validateCondition(field, { comparison, expected } as any, { id_country: value } as any)
+
+  expect(check(ComparisonEnum.IS, 'DZ', 'DZ')).toBe(true)
+  expect(check(ComparisonEnum.IS, 'DZ', 'PT')).toBe(false)
+  expect(check(ComparisonEnum.IS, 'DZ')).toBe(false)
+  expect(check(ComparisonEnum.IS_NOT, 'DZ', 'PT')).toBe(true)
+  expect(check(ComparisonEnum.IS_EMPTY, undefined)).toBe(true)
+  expect(check(ComparisonEnum.IS_EMPTY, undefined, 'PT')).toBe(false)
+  expect(check(ComparisonEnum.IS_NOT_EMPTY, undefined, 'PT')).toBe(true)
+})

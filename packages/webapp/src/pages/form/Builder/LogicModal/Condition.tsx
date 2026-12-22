@@ -249,6 +249,7 @@ export default function Condition({ field, value: rawValue, onChange }: Conditio
       case FieldKindEnum.EMAIL:
       case FieldKindEnum.PHONE_NUMBER:
       case FieldKindEnum.URL:
+      case FieldKindEnum.COUNTRY:
         return (
           <TextCondition
             value={value}
